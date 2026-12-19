@@ -31,11 +31,7 @@ export default {
                 return raw.filter((track: any) => track?.info && !track.info.identifier.includes('preview') && track.info.length > 31000);
             };
 
-            let filteredResults = extractTracks(await node.rest.resolve(`scsearch:${focusedValue}`).catch(() => null));
-            if (filteredResults.length === 0) {
-                filteredResults = extractTracks(await node.rest.resolve(`ytsearch:${focusedValue}`).catch(() => null));
-            }
-            filteredResults = filteredResults.slice(0, 10);
+            const filteredResults = extractTracks(await node.rest.resolve(`ytsearch:${focusedValue}`).catch(() => null)).slice(0, 10);
 
             return interaction.respond(
                 filteredResults.map((track: any) => ({
@@ -83,16 +79,12 @@ export default {
             };
 
             const isUrl = q.startsWith('http');
-            const res = await node.rest.resolve(isUrl ? q : `scsearch:${q}`).catch(() => null);
+            const res = await node.rest.resolve(isUrl ? q : `ytsearch:${q}`).catch(() => null);
             let track = validate(res);
 
-            if (!track) {
-                const info = res?.data && !Array.isArray(res.data) ? (res.data as any).info : null;
-                const searchName = (info?.author && info?.title) ? `${info.author} ${info.title}` : (isUrl ? null : q);
-                if (searchName) {
-                    const ytRes = await node.rest.resolve(`ytsearch:${searchName}`).catch(() => null);
-                    track = validate(ytRes);
-                }
+            if (!track && !isUrl) {
+                const scRes = await node.rest.resolve(`scsearch:${q}`).catch(() => null);
+                track = validate(scRes);
             }
             return track;
         };
@@ -140,6 +132,10 @@ export default {
 
             player = await shoukaku.joinVoiceChannel({
                 guildId: guildId, channelId: voiceChannel.id, shardId: 0, deaf: true
+            });
+
+            player.on('exception', (err: any) => {
+                console.error('[play] Erreur lecture Lavalink :', err);
             });
 
             player.on('closed', () => {
