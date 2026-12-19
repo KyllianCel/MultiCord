@@ -19,26 +19,28 @@ export default {
         const client = interaction.client as any;
         const shoukaku = client.shoukaku;
         const focusedValue = interaction.options.getFocused();
-        if (!focusedValue || focusedValue.length < 3) return interaction.respond([]);
+        if (!focusedValue || focusedValue.length < 3 || focusedValue.startsWith('http')) return interaction.respond([]);
 
         try {
             const node = shoukaku.nodes.get('LocalNode') || [...shoukaku.nodes.values()][0];
             if (!node) return interaction.respond([]);
 
-            const result = await node.rest.resolve(`scsearch:${focusedValue}`);
-            let tracks: any[] = [];
-            if (result?.data) {
-                tracks = Array.isArray(result.data) ? result.data : (result.data as any).tracks || [];
-            }
+            const extractTracks = (res: any): any[] => {
+                if (!res || res.loadType === 'error' || res.loadType === 'empty' || !res.data) return [];
+                const raw = Array.isArray(res.data) ? res.data : (res.data as any).tracks || [];
+                return raw.filter((track: any) => track?.info && !track.info.identifier.includes('preview') && track.info.length > 31000);
+            };
 
-            const filteredResults = tracks
-                .filter((track: any) => !track.info.identifier.includes('preview') && track.info.length > 31000)
-                .slice(0, 10);
+            let filteredResults = extractTracks(await node.rest.resolve(`scsearch:${focusedValue}`).catch(() => null));
+            if (filteredResults.length === 0) {
+                filteredResults = extractTracks(await node.rest.resolve(`ytsearch:${focusedValue}`).catch(() => null));
+            }
+            filteredResults = filteredResults.slice(0, 10);
 
             return interaction.respond(
                 filteredResults.map((track: any) => ({
                     name: `${track.info.title} - ${track.info.author}`.slice(0, 100),
-                    value: track.info.uri.slice(0, 100)
+                    value: (track.info.uri || track.info.identifier).slice(0, 100)
                 }))
             );
         } catch (e) {
@@ -68,16 +70,29 @@ export default {
         let player = shoukaku.players.get(guildId);
 
         const getTrack = async (q: string) => {
-            let res = await node.rest.resolve(q.startsWith('http') ? q : `scsearch:${q}`);
-            const validate = (data: any) => {
-                if (Array.isArray(data)) return data.find((t: any) => !t.info.identifier.includes('preview') && t.info.length > 31000);
-                return (data && data.info && !data.info.identifier.includes('preview') && data.info.length > 31000) ? data : null;
+            const validate = (res: any) => {
+                if (!res || res.loadType === 'error' || res.loadType === 'empty' || !res.data) return null;
+                const data = res.data;
+                if (Array.isArray(data)) {
+                    return data.find((t: any) => t?.info && !t.info.identifier.includes('preview') && t.info.length > 31000) || null;
+                }
+                if (Array.isArray(data.tracks)) {
+                    return data.tracks.find((t: any) => t?.info && !t.info.identifier.includes('preview') && t.info.length > 31000) || null;
+                }
+                return (data.info && !data.info.identifier.includes('preview') && data.info.length > 31000) ? data : null;
             };
-            let track = validate(res.data);
+
+            const isUrl = q.startsWith('http');
+            const res = await node.rest.resolve(isUrl ? q : `scsearch:${q}`).catch(() => null);
+            let track = validate(res);
+
             if (!track) {
-                const searchName = (res.data && !Array.isArray(res.data)) ? `${(res.data as any).info.author} ${(res.data as any).info.title}` : q;
-                const altRes = await node.rest.resolve(`scsearch:${searchName}`);
-                track = validate(altRes.data);
+                const info = res?.data && !Array.isArray(res.data) ? (res.data as any).info : null;
+                const searchName = (info?.author && info?.title) ? `${info.author} ${info.title}` : (isUrl ? null : q);
+                if (searchName) {
+                    const ytRes = await node.rest.resolve(`ytsearch:${searchName}`).catch(() => null);
+                    track = validate(ytRes);
+                }
             }
             return track;
         };
@@ -157,6 +172,7 @@ export default {
             this.sendNewCard(client, guildId, track, interaction.user, interaction);
 
         } catch (e) {
+            console.error('[play] Erreur :', e);
             shoukaku.players.delete(guildId);
             client.queues.delete(guildId);
             return interaction.editReply("❌ Erreur de connexion. Discord a bloqué la session, réessaie.");
