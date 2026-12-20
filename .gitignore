@@ -109,6 +109,7 @@ dist
 /src/generated/prisma
 
 lavalink/application.yml
+lavalink/plugins/*.jar
 
 dev.db
 

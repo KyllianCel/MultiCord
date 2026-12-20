@@ -31,7 +31,7 @@ export default {
                 return raw.filter((track: any) => track?.info && !track.info.identifier.includes('preview') && track.info.length > 31000);
             };
 
-            const filteredResults = extractTracks(await node.rest.resolve(`ytsearch:${focusedValue}`).catch(() => null)).slice(0, 10);
+            const filteredResults = extractTracks(await node.rest.resolve(`dzsearch:${focusedValue}`).catch(() => null)).slice(0, 10);
 
             return interaction.respond(
                 filteredResults.map((track: any) => ({
@@ -79,7 +79,7 @@ export default {
             };
 
             const isUrl = q.startsWith('http');
-            const res = await node.rest.resolve(isUrl ? q : `ytsearch:${q}`).catch(() => null);
+            const res = await node.rest.resolve(isUrl ? q : `dzsearch:${q}`).catch(() => null);
             let track = validate(res);
 
             if (!track && !isUrl) {
