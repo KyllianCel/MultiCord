@@ -3,9 +3,12 @@ import {
     PermissionFlagsBits,
     EmbedBuilder,
     ChatInputCommandInteraction,
-    AutocompleteInteraction
+    AutocompleteInteraction,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
 import prisma from '../../database.js'
+import { sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -26,7 +29,8 @@ export default {
                 .setAutocomplete(true)
                 .setRequired(true)
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
 
     async autocomplete(interaction: AutocompleteInteraction) {
@@ -73,7 +77,7 @@ export default {
             if (!warn || warn.guildId !== guildId) {
                 return interaction.reply({
                     content: `❌ Aucun avertissement trouvé avec l'ID **#${warnId}** sur ce serveur.`,
-                    ephemeral: true
+                    flags: [MessageFlags.Ephemeral]
                 })
             }
 
@@ -92,23 +96,14 @@ export default {
                 .setTimestamp()
 
             // Envoi du log si configuré
-            const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+            await sendModLog(interaction.guild, embed)
 
             return interaction.reply({ embeds: [embed] })
         } catch (error: any) {
             console.error(error)
             return interaction.reply({
                 content: `Une erreur est survenue lors de la suppression du warn.`,
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
         }
     }

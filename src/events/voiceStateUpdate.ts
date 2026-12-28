@@ -26,12 +26,19 @@ export default {
             
             console.log(`👥 Membres restants dans le vocal : ${humanMembers.size}`);
 
-            if (humanMembers.size === 0) {
+            if (humanMembers.size === 0 && !leaveTimeouts.has(guildId)) {
                 console.log(`⏱️ Salon vide ! Déconnexion dans 5 secondes...`);
-                
+
                 const timeout = setTimeout(async () => {
+                    const queue = client.queues.get(guildId);
+                    if (queue?.collector) queue.collector.stop();
+                    if (queue?.message) await queue.message.edit({ components: [] }).catch(() => {});
+                    if (client.idleTimers?.has(guildId)) {
+                        clearTimeout(client.idleTimers.get(guildId));
+                        client.idleTimers.delete(guildId);
+                    }
                     client.queues.delete(guildId);
-                    await shoukaku.leaveVoiceChannel(guildId);
+                    await shoukaku.leaveVoiceChannel(guildId).catch(() => {});
                     console.log(`🚪 Le bot a quitté le salon (vacant).`);
                     leaveTimeouts.delete(guildId);
                 }, 5000);

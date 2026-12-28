@@ -2,7 +2,9 @@ import {
     SlashCommandBuilder, 
     PermissionFlagsBits, 
     EmbedBuilder, 
-    ChatInputCommandInteraction 
+    ChatInputCommandInteraction,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js';
 import prisma from '../../database.js';
 
@@ -10,7 +12,8 @@ export default {
     data: new SlashCommandBuilder()
         .setName('settings')
         .setDescription('Afficher la configuration actuelle du bot sur ce serveur')
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
         const guildId = interaction.guildId!;
@@ -49,6 +52,6 @@ export default {
             .setFooter({ text: 'MultiCord - Système de gestion' })
             .setTimestamp();
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: [MessageFlags.Ephemeral] });
     }
 };

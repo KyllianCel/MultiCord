@@ -3,9 +3,10 @@ import {
     PermissionFlagsBits,
     EmbedBuilder,
     ChatInputCommandInteraction,
-    AutocompleteInteraction
+    AutocompleteInteraction,
+    InteractionContextType
 } from 'discord.js'
-import prisma from '../../database.js'
+import { sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -21,7 +22,8 @@ export default {
         .addStringOption((option) =>
             option.setName('raison').setDescription('La raison du débannissement')
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async autocomplete(interaction: AutocompleteInteraction) {
         if (!interaction.guild) return;
@@ -84,16 +86,7 @@ export default {
                 .setTimestamp();
 
             // Logs
-            const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+            await sendModLog(interaction.guild, embed)
 
             return interaction.editReply({ embeds: [embed] });
 

@@ -3,7 +3,9 @@ import {
     PermissionFlagsBits, 
     EmbedBuilder, 
     ChatInputCommandInteraction, 
-    GuildMember 
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js';
 import prisma from '../../database.js'; 
 
@@ -15,15 +17,16 @@ export default {
             option.setName('cible')
                 .setDescription('Le membre dont vous voulez voir les warns')
                 .setRequired(true))
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
-        const target = interaction.options.getMember('cible') as GuildMember;
+        const target = interaction.options.getMember('cible') as GuildMember | null;
 
         if (!target) {
             return interaction.reply({ 
                 content: "Utilisateur introuvable.", 
-                ephemeral: true 
+                flags: [MessageFlags.Ephemeral]
             });
         }
 
@@ -41,8 +44,7 @@ export default {
         // Cas où l'utilisateur n'a aucun avertissement
         if (userWarns.length === 0) {
             return interaction.reply({ 
-                content: `✅ **${target.user.tag}** n'a aucun avertissement dans la base de données.`, 
-                ephemeral: false 
+                content: `✅ **${target.user.tag}** n'a aucun avertissement dans la base de données.`
             });
         }
 

@@ -3,7 +3,9 @@ import {
     EmbedBuilder,
     ChatInputCommandInteraction,
     PermissionFlagsBits,
-    GuildMember
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
 import prisma from '../../database.js'
 
@@ -19,11 +21,19 @@ export default {
                 .setDescription('Le membre à inspecter')
                 .setRequired(true)
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
-        const target = interaction.options.getMember('cible') as GuildMember
+        const target = interaction.options.getMember('cible') as GuildMember | null
         const guildId = interaction.guildId!
+
+        if (!target) {
+            return interaction.reply({
+                content: '❌ Utilisateur introuvable sur ce serveur.',
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
 
         // On compte combien de fois l'ID de l'utilisateur apparaît dans la table Warn
         const warnCount = await prisma.warn.count({

@@ -3,9 +3,11 @@ import {
     PermissionFlagsBits,
     EmbedBuilder,
     ChatInputCommandInteraction,
-    GuildMember
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
-import prisma from '../../database.js'
+import { checkModerationHierarchy, sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -34,10 +36,11 @@ export default {
         .addStringOption((option) =>
             option.setName('raison').setDescription('Raison du mute')
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
-        const target = interaction.options.getMember('cible') as GuildMember
+        const target = interaction.options.getMember('cible') as GuildMember | null
         const duration = interaction.options.getInteger('duree')!
         const reason =
             interaction.options.getString('raison') ?? 'Aucune raison fournie'
@@ -45,12 +48,20 @@ export default {
         if (!target)
             return interaction.reply({
                 content: 'Utilisateur introuvable.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
+
+        const hierarchyError = checkModerationHierarchy(interaction, target)
+        if (hierarchyError)
+            return interaction.reply({
+                content: hierarchyError,
+                flags: [MessageFlags.Ephemeral]
+            })
+
         if (!target.moderatable)
             return interaction.reply({
                 content: 'Je ne peux pas mute ce membre.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
 
         // Conversion des minutes en millisecondes
@@ -74,17 +85,7 @@ export default {
             )
             .setTimestamp()
 
-        
-        const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+        await sendModLog(interaction.guild, embed)
 
         return interaction.reply({ embeds: [embed] })
     }

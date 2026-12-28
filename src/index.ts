@@ -10,6 +10,7 @@ import type ApplicationCommand from './templates/ApplicationCommand.js'
 import type Event from './templates/Event.js'
 import type MessageCommand from './templates/MessageCommand.js'
 import deployGlobalCommands from './deployGlobalCommands.js'
+import prisma from './database.js'
 
 const { TOKEN } = process.env
 const __filename = fileURLToPath(import.meta.url)
@@ -40,9 +41,13 @@ const Nodes = [{
     auth: process.env.LAVALINK_PASSWORD ?? '',
 }];
 
-const shoukaku = new Shoukaku(new Connectors.DiscordJS(client), Nodes);
+const shoukaku = new Shoukaku(new Connectors.DiscordJS(client), Nodes, {
+    reconnectTries: 10,
+    reconnectInterval: 5
+});
 (client as any).shoukaku = shoukaku;
 (client as any).queues = new Map();
+(client as any).idleTimers = new Map();
 
 shoukaku.on('ready', (name) => console.log(`✅ Lavalink Node "${name}" prêt !`));
 shoukaku.on('error', (name, error) => console.error(`❌ Erreur Lavalink:`, error));
@@ -92,6 +97,18 @@ for (const file of eventFiles) {
 // Login
 await client.login(TOKEN)
 if (process.argv.includes('--deploy')) {
-    const { default: deployGlobalCommands } = await import('./deployGlobalCommands.js');
     await deployGlobalCommands();
 }
+
+const shutdown = async (signal: string) => {
+    console.log(`🛑 Arrêt propre (${signal})...`);
+    try {
+        await prisma.$disconnect();
+        client.destroy();
+    } catch (err) {
+        console.error('Erreur lors de la fermeture :', err);
+    }
+    process.exit(0);
+};
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });

@@ -3,9 +3,11 @@ import {
     PermissionFlagsBits,
     EmbedBuilder,
     ChatInputCommandInteraction,
-    GuildMember
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
-import prisma from '../../database.js'
+import { checkModerationHierarchy, sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -20,17 +22,26 @@ export default {
         .addStringOption((option) =>
             option.setName('raison').setDescription("La raison de l'expulsion")
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
-        const target = interaction.options.getMember('cible') as GuildMember
+        const target = interaction.options.getMember('cible') as GuildMember | null
         const reason =
             interaction.options.getString('raison') ?? 'Aucune raison fournie'
 
         if (!target) {
             return interaction.reply({
                 content: 'Utilisateur introuvable.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
+
+        const hierarchyError = checkModerationHierarchy(interaction, target)
+        if (hierarchyError) {
+            return interaction.reply({
+                content: hierarchyError,
+                flags: [MessageFlags.Ephemeral]
             })
         }
 
@@ -39,7 +50,7 @@ export default {
             return interaction.reply({
                 content:
                     'Je ne peux pas expulser ce membre. Vérifiez que mon rôle est situé au-dessus du sien.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
         }
 
@@ -73,17 +84,7 @@ export default {
             )
             .setTimestamp()
 
-        
-        const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+        await sendModLog(interaction.guild, embed)
 
         return interaction.reply({ embeds: [embed] })
     }

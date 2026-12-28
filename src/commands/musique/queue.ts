@@ -1,9 +1,10 @@
-import { ChatInputCommandInteraction, SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
+import { ChatInputCommandInteraction, SlashCommandBuilder, EmbedBuilder, MessageFlags, InteractionContextType } from 'discord.js';
 
 export default {
     data: new SlashCommandBuilder()
         .setName('queue')
-        .setDescription('Affiche la liste des musiques à venir'),
+        .setDescription('Affiche la liste des musiques à venir')
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
         const client = interaction.client as any;

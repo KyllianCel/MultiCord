@@ -1,9 +1,8 @@
 import {
     ChatInputCommandInteraction, SlashCommandBuilder, AutocompleteInteraction,
-    EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags
+    EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType,
+    MessageFlags, InteractionContextType, GuildMember
 } from 'discord.js';
-
-const idleTimers = new Map<string, NodeJS.Timeout>();
 
 export default {
     data: new SlashCommandBuilder()
@@ -11,9 +10,10 @@ export default {
         .setDescription('Joue une musique')
         .addStringOption(option =>
             option.setName('recherche')
-                .setDescription('Titre ou URL SoundCloud')
+                .setDescription('Titre ou URL Deezer')
                 .setRequired(true)
-                .setAutocomplete(true)),
+                .setAutocomplete(true))
+        .setContexts(InteractionContextType.Guild),
 
     async autocomplete(interaction: AutocompleteInteraction) {
         const client = interaction.client as any;
@@ -51,7 +51,17 @@ export default {
         const voiceChannel = (interaction.member as any).voice.channel;
         const guildId = interaction.guildId!;
 
+        const idleTimers: Map<string, NodeJS.Timeout> = client.idleTimers;
+
         if (!voiceChannel) return interaction.reply({ content: "❌ Tu dois être en vocal !", flags: [MessageFlags.Ephemeral] });
+
+        const botInVoice = interaction.guild?.members.me?.voice.channelId;
+        if (botInVoice && voiceChannel.id !== botInVoice) {
+            return interaction.reply({
+                content: "❌ Tu dois être dans le même salon vocal que le bot !",
+                flags: [MessageFlags.Ephemeral]
+            });
+        }
 
         // Annulation du timer d'inactivité si une commande est tapée
         if (idleTimers.has(guildId)) {
@@ -88,8 +98,6 @@ export default {
             }
             return track;
         };
-
-        const botInVoice = interaction.guild?.members.me?.voice.channelId;
 
         // Le bot est déjà dans le salon
         if (player && queue && botInVoice) {
@@ -140,7 +148,12 @@ export default {
 
             player.on('closed', () => {
                 const q = client.queues.get(guildId);
+                if (q?.collector) q.collector.stop();
                 if (q && q.message) q.message.edit({ components: [] }).catch(() => {});
+                if (idleTimers.has(guildId)) {
+                    clearTimeout(idleTimers.get(guildId));
+                    idleTimers.delete(guildId);
+                }
                 client.queues.delete(guildId);
                 shoukaku.players.delete(guildId);
             });
@@ -148,6 +161,7 @@ export default {
             player.on('end', async () => {
                 const q = client.queues.get(guildId);
                 if (!q) return;
+                if (q.collector) q.collector.stop();
                 if (q.message) await q.message.edit({ components: [] }).catch(() => {});
                 q.tracks.shift();
                 if (q.tracks.length > 0) {
@@ -156,9 +170,11 @@ export default {
                     this.sendNewCard(client, guildId, next.trackData, next.requester);
                 } else {
                     // Timer d'inactivité avant de partir
+                    if (idleTimers.has(guildId)) clearTimeout(idleTimers.get(guildId));
                     const timeout = setTimeout(async () => {
+                        idleTimers.delete(guildId);
                         client.queues.delete(guildId);
-                        await shoukaku.leaveVoiceChannel(guildId);
+                        await shoukaku.leaveVoiceChannel(guildId).catch(() => {});
                     }, 60000);
                     idleTimers.set(guildId, timeout);
                 }
@@ -214,14 +230,35 @@ export default {
             msg = await queue.channel.send({ embeds: [embed], components: [row] });
         }
 
+        if (queue.collector) queue.collector.stop();
         queue.message = msg;
 
-        const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button });
+        const collectorTimeout = Math.max((track.info.length || 300000) + 120000, 300000);
+        const collector = msg.createMessageComponentCollector({
+            componentType: ComponentType.Button,
+            time: collectorTimeout
+        });
+        queue.collector = collector;
+
         collector.on('collect', async (i: any) => {
+            const member = i.member as GuildMember | null;
+            const userChannelId = member?.voice?.channelId;
+            const botChannelId = i.guild?.members.me?.voice?.channelId;
+            if (!userChannelId || (botChannelId && userChannelId !== botChannelId)) {
+                return i.reply({
+                    content: "❌ Tu dois être dans le même salon vocal que le bot !",
+                    flags: [MessageFlags.Ephemeral]
+                });
+            }
+
             const skipCmd = client.commands.get('skip');
             const stopCmd = client.commands.get('stop');
             if (i.customId === 'btn_skip' && skipCmd) await skipCmd.execute(i);
             else if (i.customId === 'btn_stop' && stopCmd) await stopCmd.execute(i);
+        });
+
+        collector.on('end', () => {
+            if (queue.collector === collector) queue.collector = null;
         });
     }
 };

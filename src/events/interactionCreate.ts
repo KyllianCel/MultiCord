@@ -1,4 +1,4 @@
-import { BaseInteraction, Events } from 'discord.js'
+import { BaseInteraction, Events, MessageFlags } from 'discord.js'
 import Event from '../templates/Event.js'
 
 export default new Event({
@@ -28,9 +28,9 @@ export default new Event({
                 await command.execute(interaction);
             } catch (error) {
                 console.error(error);
-                const msg = { content: 'Une erreur est survenue !', ephemeral: true };
-                if (interaction.deferred || interaction.replied) await interaction.followUp(msg);
-                else await interaction.reply(msg);
+                const msg = { content: 'Une erreur est survenue !', flags: [MessageFlags.Ephemeral] as const };
+                if (interaction.deferred || interaction.replied) await interaction.followUp(msg).catch(() => {});
+                else await interaction.reply(msg).catch(() => {});
             }
         }
     }

@@ -3,9 +3,11 @@ import {
     PermissionFlagsBits,
     EmbedBuilder,
     ChatInputCommandInteraction,
-    GuildMember
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
-import prisma from '../../database.js'
+import { checkModerationHierarchy, sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -20,10 +22,11 @@ export default {
         .addStringOption((option) =>
             option.setName('raison').setDescription('La raison du bannissement')
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
-        const target = interaction.options.getMember('cible') as GuildMember
+        const target = interaction.options.getMember('cible') as GuildMember | null
         const reason =
             interaction.options.getString('raison') ?? 'Aucune raison fournie'
 
@@ -31,7 +34,15 @@ export default {
         if (!target) {
             return interaction.reply({
                 content: 'Utilisateur introuvable sur ce serveur.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
+
+        const hierarchyError = checkModerationHierarchy(interaction, target)
+        if (hierarchyError) {
+            return interaction.reply({
+                content: hierarchyError,
+                flags: [MessageFlags.Ephemeral]
             })
         }
 
@@ -39,7 +50,7 @@ export default {
             return interaction.reply({
                 content:
                     'Je ne peux pas bannir ce membre. Mon rôle est probablement trop bas.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
         }
 
@@ -76,16 +87,7 @@ export default {
             .setTimestamp()
 
         // Envoi des logs
-        const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+        await sendModLog(interaction.guild, embed)
 
         // Réponse à l'interaction
         return interaction.reply({ embeds: [embed] })

@@ -3,9 +3,11 @@ import {
     PermissionFlagsBits,
     ChatInputCommandInteraction,
     EmbedBuilder,
-    TextChannel
+    TextChannel,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
-import prisma from '../../database.js'
+import { sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -26,7 +28,8 @@ export default {
                     'Supprimer uniquement les messages de cet utilisateur (Optionnel)'
                 )
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
         const amount = interaction.options.getInteger('montant')!
@@ -38,7 +41,7 @@ export default {
             return interaction.reply({
                 content:
                     'Cette commande ne peut être utilisée que dans un salon textuel.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
         }
 
@@ -73,46 +76,36 @@ export default {
                 .setFooter({ text: "Ce message s'effacera dans 5 secondes." })
 
             await interaction.reply({ embeds: [embed] })
-            
-            const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
 
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
+            const logEmbed = new EmbedBuilder()
+                .setColor(0x3498db)
+                .setTitle('🧹 Nettoyage de salon')
+                .addFields(
+                    {
+                        name: 'Salon',
+                        value: `<#${channel.id}>`,
+                        inline: true
+                    },
+                    {
+                        name: 'Modérateur',
+                        value: `${interaction.user.tag}`,
+                        inline: true
+                    },
+                    {
+                        name: 'Montant',
+                        value: `${deleted.size} messages`,
+                        inline: true
+                    }
+                )
+                .setTimestamp()
 
-                if (logChannel?.isTextBased()) {
-                    const logEmbed = new EmbedBuilder()
-                        .setColor(0x3498db)
-                        .setTitle('🧹 Nettoyage de salon')
-                        .addFields(
-                            {
-                                name: 'Salon',
-                                value: `<#${channel.id}>`,
-                                inline: true
-                            },
-                            {
-                                name: 'Modérateur',
-                                value: `${interaction.user.tag}`,
-                                inline: true
-                            },
-                            {
-                                name: 'Montant',
-                                value: `${deleted.size} messages`,
-                                inline: true
-                            }
-                        )
-                        .setTimestamp()
+            if (target)
+                logEmbed.addFields({
+                    name: 'Cible',
+                    value: `${target.tag}`
+                })
 
-                    if (target)
-                        logEmbed.addFields({
-                            name: 'Cible',
-                            value: `${target.tag}`
-                        })
-
-                    await logChannel.send({ embeds: [logEmbed] })
-                }
-            }
+            await sendModLog(interaction.guild, logEmbed)
 
             setTimeout(() => {
                 interaction.deleteReply().catch(() => {})
@@ -121,7 +114,7 @@ export default {
             return interaction.reply({
                 content:
                     'Erreur : Impossible de supprimer des messages de plus de 14 jours.',
-                ephemeral: true
+                flags: [MessageFlags.Ephemeral]
             })
         }
     }

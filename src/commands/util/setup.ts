@@ -3,7 +3,8 @@ import {
     PermissionFlagsBits, 
     ChannelType, 
     ChatInputCommandInteraction,
-    MessageFlags
+    MessageFlags,
+    InteractionContextType
 } from 'discord.js';
 import prisma from '../../database.js';
 
@@ -17,7 +18,8 @@ export default {
                 .addChannelTypes(ChannelType.GuildText)
                 .setRequired(true)
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
         const logChannel = interaction.options.getChannel('logs')!;

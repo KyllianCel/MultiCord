@@ -1,9 +1,17 @@
-import { ChatInputCommandInteraction, ButtonInteraction, SlashCommandBuilder } from 'discord.js';
+import {
+    ChatInputCommandInteraction,
+    ButtonInteraction,
+    SlashCommandBuilder,
+    MessageFlags,
+    InteractionContextType,
+    GuildMember
+} from 'discord.js';
 
 export default {
     data: new SlashCommandBuilder()
         .setName('skip')
-        .setDescription('Passe à la musique suivante'),
+        .setDescription('Passe à la musique suivante')
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction | ButtonInteraction) {
         const client = interaction.client as any;
@@ -13,7 +21,17 @@ export default {
         const player = shoukaku.players.get(guildId);
         const queue = client.queues.get(guildId);
 
-        if (!player) return interaction.reply({ content: "❌ Rien ne tourne.", ephemeral: true });
+        if (!player) return interaction.reply({ content: "❌ Rien ne tourne.", flags: [MessageFlags.Ephemeral] });
+
+        const member = interaction.member as GuildMember | null;
+        const userChannelId = member?.voice?.channelId;
+        const botChannelId = interaction.guild?.members.me?.voice?.channelId;
+        if (!userChannelId || (botChannelId && userChannelId !== botChannelId)) {
+            return interaction.reply({
+                content: "❌ Tu dois être dans le même salon vocal que le bot !",
+                flags: [MessageFlags.Ephemeral]
+            });
+        }
 
         // Si c'est la dernière musique, on appelle STOP
         if (!queue || queue.tracks.length <= 1) {
@@ -23,12 +41,10 @@ export default {
         try {
             await player.stopTrack(); // Cela déclenchera l'événement 'end' dans play.ts, qui mettra à jour la carte
 
-            // Réponse éphémère ou normale avec mention
             const content = `⏩ Musique passée par <@${interaction.user.id}> !`;
-            if (interaction.isButton()) return interaction.reply({ content, ephemeral: false });
-            return interaction.reply(content);
+            return interaction.reply({ content });
         } catch (e) {
-            return interaction.reply({ content: "❌ Erreur skip.", ephemeral: true });
+            return interaction.reply({ content: "❌ Erreur skip.", flags: [MessageFlags.Ephemeral] });
         }
     },
 };

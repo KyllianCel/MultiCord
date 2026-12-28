@@ -2,10 +2,13 @@ import {
     SlashCommandBuilder,
     PermissionFlagsBits,
     EmbedBuilder,
-    ChatInputCommandInteraction
+    ChatInputCommandInteraction,
+    GuildMember,
+    InteractionContextType,
+    MessageFlags
 } from 'discord.js'
 import prisma from '../../database.js'
-import { MessageFlags } from 'discord.js'
+import { checkModerationHierarchy, sendModLog } from '../../utils/moderation.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -23,12 +26,29 @@ export default {
                 .setDescription("La raison de l'avertissement")
                 .setRequired(true)
         )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+        .setContexts(InteractionContextType.Guild),
 
     async execute(interaction: ChatInputCommandInteraction) {
         const target = interaction.options.getUser('cible')!
+        const targetMember = interaction.options.getMember('cible') as GuildMember | null
         const reason = interaction.options.getString('raison')!
         const guildId = interaction.guildId!
+
+        if (targetMember) {
+            const hierarchyError = checkModerationHierarchy(interaction, targetMember)
+            if (hierarchyError) {
+                return interaction.reply({
+                    content: hierarchyError,
+                    flags: [MessageFlags.Ephemeral]
+                })
+            }
+        } else if (target.id === interaction.user.id || target.id === interaction.client.user?.id) {
+            return interaction.reply({
+                content: '❌ Action impossible sur cet utilisateur.',
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
 
         try {
             // Enregistrement Base de données
@@ -56,16 +76,7 @@ export default {
                 .setTimestamp()
 
             // Logs
-            const config = await prisma.guildConfig.findUnique({
-                where: { guildId: interaction.guildId! }
-            });
-
-            if (config?.logChannelId) {
-                const logChannel = interaction.guild?.channels.cache.get(config.logChannelId);
-                if (logChannel?.isTextBased()) {
-                    await logChannel.send({ embeds: [embed] });
-                }
-            }
+            await sendModLog(interaction.guild, embed)
 
             // Message Privé 
             try {
