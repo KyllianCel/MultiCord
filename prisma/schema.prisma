@@ -19,6 +19,8 @@ model Warn {
   moderatorId String   // ID du modérateur
   reason      String   // Raison du warn
   createdAt   DateTime @default(now())
+
+  @@index([guildId, userId])
 }
 
 model GuildConfig {

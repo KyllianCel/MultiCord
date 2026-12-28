@@ -112,6 +112,7 @@ lavalink/application.yml
 lavalink/plugins/*.jar
 
 dev.db
+/backups/
 
 /prisma/migrations
 

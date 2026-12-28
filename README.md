@@ -22,13 +22,13 @@
 
 ---
 
-## 📜 Liste des Commandes (24)
+## 📜 Liste des Commandes (25)
 
 | Catégorie | Commande | Description |
 | :--- | :--- | :--- |
 | **Modération** | `/ban` / `/unban` | Bannit ou débannit un membre du serveur (avec autocomplétion des bannis). |
 | | `/kick` | Expulse un membre du serveur. |
-| | `/mute` | Met un membre en sourdine (Timeout Discord). |
+| | `/mute` / `/unmute` | Met un membre en sourdine (Timeout Discord) ou lève la sourdine. |
 | | `/warn` / `/delwarn` | Ajoute ou supprime un avertissement persistant en base de données. |
 | | `/clear` | Supprime jusqu'à 100 messages (globalement ou pour un membre ciblé). |
 | **Musique** | `/play` | Recherche ou joue une piste, un album ou une playlist Deezer. |
@@ -42,7 +42,7 @@
 | | `/shuffle` | Mélange aléatoirement les pistes à venir. |
 | | `/remove` | Retire une piste spécifique de la file d'attente par sa position. |
 | **Utilitaire** | `/help` | Affiche toutes les commandes classées par catégorie. |
-| | `/ping` | Vérifie la réactivité du bot. |
+| | `/ping` | Affiche la latence bot/API Discord, l'état Lavalink, l'uptime et la RAM. |
 | | `/userinfo` | Affiche les informations et le nombre d'avertissements d'un membre. |
 | | `/warnings` | Liste l'historique des avertissements d'un membre. |
 | | `/settings` | Affiche la configuration actuelle du bot sur le serveur. |
@@ -56,7 +56,7 @@
 * **Librairies Discord & Audio** : `discord.js` v14 et `shoukaku` v4.
 * **Base de données** : SQLite via Prisma ORM (`@prisma/adapter-libsql`).
 * **Serveur Audio** : Lavalink v4 (Java 21) + plugin `LavaSrc` (Deezer), restreint en écoute locale (`127.0.0.1:2333`).
-* **Déploiement & Supervision** : VPS Linux (Ubuntu 24.04), exécution isolée sous un utilisateur système dédié sans privilèges (`multicord`) gérée nativement par **`systemd`** (`lavalink.service` et `multicord-bot.service` avec redémarrage automatique, `ProtectSystem=strict`, `NoNewPrivileges` et limites mémoire).
+* **Déploiement & Supervision** : VPS Linux (Ubuntu 24.04), exécution isolée sous un utilisateur système dédié sans privilèges (`multicord`) gérée nativement par **`systemd`** (`lavalink.service`, `multicord-bot.service` et sauvegarde SQLite quotidienne `multicord-db-backup.timer` avec rétention de 14 jours).
 
 ---
 
