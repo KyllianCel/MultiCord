@@ -1,11 +1,11 @@
-import { ChatInputCommandInteraction, SlashCommandBuilder, MessageFlags } from 'discord.js';
+import { ChatInputCommandInteraction, ButtonInteraction, SlashCommandBuilder } from 'discord.js';
 
 export default {
     data: new SlashCommandBuilder()
         .setName('skip')
         .setDescription('Passe à la musique suivante'),
 
-    async execute(interaction: ChatInputCommandInteraction) {
+    async execute(interaction: ChatInputCommandInteraction | ButtonInteraction) {
         const client = interaction.client as any;
         const shoukaku = client.shoukaku;
         const guildId = interaction.guildId!;
