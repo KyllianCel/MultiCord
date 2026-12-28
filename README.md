@@ -1,78 +1,96 @@
-# 🛡️ MultiCord 
+# 🛡️ MultiCord
 
-**MultiCord** est un bot Discord multifonction développé en **TypeScript**. Il comporte un moteur musical avec un système de modération soutenu par une base de données Ce projet a été réalisé dans le cadre de notre licence informatique.
+**MultiCord** est un bot Discord multifonction développé en **TypeScript**. Il combine un moteur musical complet (Lavalink v4 + LavaSrc/Deezer) et un système de modération persistant soutenu par une base de données SQLite/Prisma. Ce projet a été réalisé dans le cadre de notre licence informatique.
 
+---
 
 ## ✨ Fonctionnalités Principales
 
 ### 🎵 Module Musique
 
-  * **Moteur Lavalink v4** : Traitement du flux audio pour garantir une lecture sans ralentir le bot
-  * **Interface Interactive** : Cartes de lecture visuelles avec pochette, durée et boutons de contrôle (Skip, Stop)
-  * **Optimisation de l'experience utilisateur** : Système d'autocomplétion en temps réel pour la recherche de morceaux et retrait automatique des boutons en fin de lecture pour éviter les erreurs de clic.
+* **Moteur Lavalink v4 + LavaSrc (Deezer)** : traitement audio déporté sous Java 21 via `shoukaku` v4, supportant les **pistes, albums et playlists Deezer** (jusqu'à 200 pistes).
+* **Interface Interactive** : cartes de lecture enrichies (pochette, durée, file d'attente, volume, mode boucle, demandeur) avec **4 boutons temps réel** (`Pause/Reprendre`, `Skip`, `Loop`, `Stop`) et nettoyage automatique des composants en fin de lecture.
+* **Expérience utilisateur & contrôle vocal** : autocomplétion rapide en temps réel, vérification que l'utilisateur se trouve dans le même salon vocal que le bot, et déconnexion automatique en cas d'inactivité ou de salon vide.
 
 ### 🛡️ Module Modération & Sécurité
 
-  * **Sanctions Persistantes** : Enregistrement des avertissements (Warnings) dans une base de données **SQLite** via l'ORM **Prisma**.
-  * **Gestion de la Hiérarchie** : Vérification automatique des droits pour empêcher toute action sur un membre ayant un rôle supérieur au bot.
-  * **Nettoyage de Masse** : Suppression ciblée ou globale de messages (jusqu'à 100) pour lutter contre le spam.
+* **Sanctions Persistantes** : enregistrement des avertissements (`Warn`) et de la configuration serveur (`GuildConfig`) dans une base **SQLite** via **Prisma** (`@prisma/adapter-libsql`).
+* **Contrôle strict de la hiérarchie** : vérifie les droits du bot **et** la hiérarchie entre le modérateur et la cible (empêche de sanctionner soi-même, le bot, le propriétaire ou un membre de rôle égal/supérieur).
+* **Logs centralisés** : journalisation automatique des actions de modération dans le salon configuré via `/setup`.
+* **Nettoyage de masse** : suppression globale ou ciblée jusqu'à 100 messages (`/clear`).
+* **Contexte serveur** : commandes restreintes aux serveurs Discord (`InteractionContextType.Guild`).
 
------
+---
 
-## 📜 Liste des Commandes
+## 📜 Liste des Commandes (24)
 
 | Catégorie | Commande | Description |
 | :--- | :--- | :--- |
-| **Modération** | `/ban` / `/unban` | Bannit ou débannit un membre du serveur. |
+| **Modération** | `/ban` / `/unban` | Bannit ou débannit un membre du serveur (avec autocomplétion des bannis). |
 | | `/kick` | Expulse un membre du serveur. |
-| | `/mute` | Réduit un membre au silence (Timeout). |
-| | `/warn` / `/delwarn` | Gère les avertissements persistants en base de données. |
-| | `/clear` | Supprime un nombre précis de messages. |
-| **Musique** | `/play` | Recherche et joue une musique. |
-| | `/queue` | Affiche la liste des musiques à venir. |
+| | `/mute` | Met un membre en sourdine (Timeout Discord). |
+| | `/warn` / `/delwarn` | Ajoute ou supprime un avertissement persistant en base de données. |
+| | `/clear` | Supprime jusqu'à 100 messages (globalement ou pour un membre ciblé). |
+| **Musique** | `/play` | Recherche ou joue une piste, un album ou une playlist Deezer. |
+| | `/pause` / `/resume` | Met en pause ou reprend la lecture en cours. |
 | | `/skip` | Passe à la musique suivante. |
-| | `/stop` | Arrête la musique et vide la file d'attente. |
-| **Utilitaire** | `/help` | Affiche les commandes. |
-| | `/ping` | Vérifie si le bot est actif. |
-| | `/userinfo` | Affiche les statistiques et informations d'un membre. |
-| | `/warnings` | Liste les avertissements d'un membre. |
-| | `/settings` | Affiche la configuration actuelle du bot. |
-| | `/setup` | Configure les paramètres pour le serveur. |
+| | `/stop` | Arrête la musique, vide la file d'attente et quitte le salon vocal. |
+| | `/queue` | Affiche la file d'attente, les durées, le volume et le mode boucle. |
+| | `/nowplaying` | Affiche la piste en cours avec sa barre de progression en temps réel. |
+| | `/volume` | Règle le volume de lecture (`1` à `150 %`). |
+| | `/loop` | Active/désactive la répétition (`Désactivé`, `Piste`, `File`). |
+| | `/shuffle` | Mélange aléatoirement les pistes à venir. |
+| | `/remove` | Retire une piste spécifique de la file d'attente par sa position. |
+| **Utilitaire** | `/help` | Affiche toutes les commandes classées par catégorie. |
+| | `/ping` | Vérifie la réactivité du bot. |
+| | `/userinfo` | Affiche les informations et le nombre d'avertissements d'un membre. |
+| | `/warnings` | Liste l'historique des avertissements d'un membre. |
+| | `/settings` | Affiche la configuration actuelle du bot sur le serveur. |
+| | `/setup` | Configure le salon de logs de modération du serveur. |
 
------
+---
 
 ## 🛠️ Stack Technique & Infrastructure
 
-  * **Langage** : TypeScript pour un code sécurisé et typé.
-  * **Base de données** : SQLite gérée par l'ORM Prisma.
-  * **Serveur Audio** : Lavalink v4 tournant sous Java 21.
-  * **Hébergement** : Déploiement sur un **VPS Linux**.
-  * **Gestion de processus** : **PM2** pour garantir une disponibilité 24h/24 et un redémarrage automatique en cas de crash.
+* **Langage & Runtime** : TypeScript compilé vers `dist/` (Node.js v20+ en production, sans transpileur en mémoire).
+* **Librairies Discord & Audio** : `discord.js` v14 et `shoukaku` v4.
+* **Base de données** : SQLite via Prisma ORM (`@prisma/adapter-libsql`).
+* **Serveur Audio** : Lavalink v4 (Java 21) + plugin `LavaSrc` (Deezer), restreint en écoute locale (`127.0.0.1:2333`).
+* **Déploiement & Supervision** : VPS Linux (Ubuntu 24.04), exécution isolée sous un utilisateur système dédié sans privilèges (`multicord`) gérée nativement par **`systemd`** (`lavalink.service` et `multicord-bot.service` avec redémarrage automatique, `ProtectSystem=strict`, `NoNewPrivileges` et limites mémoire).
 
------
+---
 
-## 📥 Installation & Déploiement
+## 📥 Installation, Build & Déploiement
 
-1.  **Pré-requis** : Node.js (v18+), Java 21, et un serveur Lavalink configuré sur le port 2333.
-2.  **Installation** :
-    ```bash
-    npm install
-    npx prisma generate
-    npx prisma db push
-    ```
-3.  **Déploiement des commandes** :
-    ```bash
-    npm run deploy
-    ```
-4.  **Lancement** :
-    ```bash
-    pm2 start lavalink/Lavalink.jar --name lavalink
-    pm2 start "wait-on tcp:2333 && npx tsx src/index.ts" --name "multicord-bot" --restart-delay 5000
-    ```
+1. **Pré-requis** : Node.js (v20+), Java 21, un fichier `.env` configuré (`TOKEN`, `CLIENT_ID`, `DATABASE_URL`, `LAVALINK_PASSWORD`) et `lavalink/application.yml` (modèle dans `lavalink/application.yml.example`, non versionné).
+2. **Installation & Prisma** :
+   ```bash
+   npm install --legacy-peer-deps
+   npx prisma generate
+   npx prisma db push
+   ```
+3. **Compilation TypeScript (production)** :
+   ```bash
+   ./node_modules/.bin/tsc && cp -a src/generated dist/generated
+   ```
+4. **Déploiement global des commandes slash** :
+   ```bash
+   node --input-type=module -e 'import "dotenv/config"; import d from "./dist/deployGlobalCommands.js"; await d();'
+   ```
+5. **Lancement** :
+   * **Développement** :
+     ```bash
+     npm run dev
+     ```
+   * **Production (via `systemd`)** :
+     ```bash
+     sudo systemctl enable --now lavalink.service multicord-bot.service
+     sudo systemctl status lavalink multicord-bot
+     ```
 
------
+---
 
 ### 👤 Auteurs
 
-  * **Kyllian Celisse**
-  * **Julien Gosselet**
+* **Kyllian Celisse**
+* **Julien Gosselet**
