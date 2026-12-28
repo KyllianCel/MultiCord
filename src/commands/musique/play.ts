@@ -16,6 +16,34 @@ import {
 } from '../../utils/music.js'
 
 const MAX_PLAYLIST_TRACKS = 200
+const MAX_QUEUE_SIZE = 500
+const PLAY_COOLDOWN_MS = 3000
+const ALLOWED_AUDIO_HOSTS = new Set([
+    'deezer.com',
+    'www.deezer.com',
+    'deezer.page.link',
+    'link.deezer.com',
+    'soundcloud.com',
+    'www.soundcloud.com',
+    'm.soundcloud.com',
+    'on.soundcloud.com'
+])
+
+const playCooldowns = new Map<string, number>()
+
+function validateAudioUrl(input: string): { isUrl: boolean; valid: boolean } {
+    const looksLikeUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(input)
+    if (!looksLikeUrl) return { isUrl: false, valid: true }
+
+    try {
+        const parsed = new URL(input)
+        if (parsed.protocol !== 'https:') return { isUrl: true, valid: false }
+        const host = parsed.hostname.toLowerCase()
+        return { isUrl: true, valid: ALLOWED_AUDIO_HOSTS.has(host) }
+    } catch {
+        return { isUrl: true, valid: false }
+    }
+}
 
 export default {
     data: new SlashCommandBuilder()
@@ -71,7 +99,7 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const client = interaction.client as any
         const shoukaku = client.shoukaku
-        const query = interaction.options.getString('recherche', true)
+        const query = interaction.options.getString('recherche', true).trim()
         const voiceChannel = (interaction.member as any)?.voice?.channel
         const guildId = interaction.guildId!
         const idleTimers: Map<string, NodeJS.Timeout> = client.idleTimers
@@ -82,6 +110,32 @@ export default {
                 content: voiceError || '❌ Tu dois être en vocal !',
                 flags: [MessageFlags.Ephemeral]
             })
+        }
+
+        // Validation anti-SSRF sur les URLs entrantes
+        const urlCheck = validateAudioUrl(query)
+        if (urlCheck.isUrl && !urlCheck.valid) {
+            return interaction.reply({
+                content: '❌ URL non autorisée. Utilise un lien HTTPS Deezer (ou SoundCloud) ou tape un titre.',
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
+
+        // Cooldown anti-spam par utilisateur (3 s)
+        const now = Date.now()
+        const lastUsed = playCooldowns.get(interaction.user.id) ?? 0
+        if (now - lastUsed < PLAY_COOLDOWN_MS) {
+            const waitSec = Math.ceil((PLAY_COOLDOWN_MS - (now - lastUsed)) / 1000)
+            return interaction.reply({
+                content: `⏳ Patiente encore ${waitSec}s avant de relancer \`/play\`.`,
+                flags: [MessageFlags.Ephemeral]
+            })
+        }
+        playCooldowns.set(interaction.user.id, now)
+        if (playCooldowns.size > 500) {
+            for (const [uid, ts] of playCooldowns) {
+                if (now - ts > PLAY_COOLDOWN_MS * 10) playCooldowns.delete(uid)
+            }
         }
 
         // Annulation du timer d'inactivité si une commande est tapée
@@ -156,7 +210,15 @@ export default {
             }
 
             const wasEmpty = queue.tracks.length === 0
-            for (const t of tracks) {
+            const remainingSlots = MAX_QUEUE_SIZE - queue.tracks.length
+            if (remainingSlots <= 0) {
+                return interaction.editReply(
+                    `❌ La file d'attente a atteint sa limite maximale (**${MAX_QUEUE_SIZE}** pistes).`
+                )
+            }
+
+            const tracksToAdd = tracks.slice(0, remainingSlots)
+            for (const t of tracksToAdd) {
                 queue.tracks.push({ trackData: t, requester: interaction.user })
             }
 
@@ -164,11 +226,11 @@ export default {
             if (wasEmpty) {
                 queue.paused = false
                 await player.setPaused(false).catch(() => {})
-                await player.playTrack({ track: { encoded: tracks[0].encoded } })
-                await this.sendNewCard(client, guildId, tracks[0], interaction.user, interaction)
-                if (playlistName && tracks.length > 1) {
+                await player.playTrack({ track: { encoded: tracksToAdd[0].encoded } })
+                await this.sendNewCard(client, guildId, tracksToAdd[0], interaction.user, interaction)
+                if (playlistName && tracksToAdd.length > 1) {
                     await interaction.followUp(
-                        `✅ Playlist **${playlistName}** ajoutée (**${tracks.length}** pistes) par <@${interaction.user.id}> !`
+                        `✅ Playlist **${playlistName}** ajoutée (**${tracksToAdd.length}** pistes) par <@${interaction.user.id}> !`
                     )
                 }
                 return
@@ -178,11 +240,11 @@ export default {
 
             if (playlistName) {
                 return interaction.editReply(
-                    `✅ Playlist **${playlistName}** ajoutée (**${tracks.length}** pistes) à la file par <@${interaction.user.id}> !`
+                    `✅ Playlist **${playlistName}** ajoutée (**${tracksToAdd.length}** pistes) à la file par <@${interaction.user.id}> !`
                 )
             }
             return interaction.editReply(
-                `✅ **${tracks[0].info.title}** ajouté à la file par <@${interaction.user.id}> !`
+                `✅ **${tracksToAdd[0].info.title}** ajouté à la file par <@${interaction.user.id}> !`
             )
         }
 

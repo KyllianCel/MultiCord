@@ -21,11 +21,10 @@ global.client = Object.assign(
     new Client({
         intents: [
             GatewayIntentBits.Guilds,
-            GatewayIntentBits.GuildVoiceStates,
-            GatewayIntentBits.GuildMessages,
-            GatewayIntentBits.MessageContent
+            GatewayIntentBits.GuildVoiceStates
         ],
-        partials: [Partials.Channel]
+        partials: [Partials.Channel],
+        allowedMentions: { parse: ['users'], repliedUser: false }
     }),
     {
         commands: new Collection<string, ApplicationCommand>(),
